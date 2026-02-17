@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DroneLooper — Ambient/Noise Loop Editor</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0a0a0f;
+    color: #e0e0e0;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .header {
+    padding: 10px 20px;
+    border-bottom: 1px solid #1a1a2e;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .header h1 { font-size: 16px; font-weight: 600; color: #fff; }
+  .header span { font-size: 12px; color: #666; }
+
+  .app-layout {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ---- Side Panel ---- */
+  .side-panel {
+    width: 260px;
+    min-width: 260px;
+    background: #0d0d16;
+    border-right: 1px solid #1a1a2e;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .side-header {
+    padding: 12px 14px 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .side-header .title { font-size: 11px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .side-actions {
+    padding: 0 14px 10px;
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .file-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 6px;
+  }
+  .file-list::-webkit-scrollbar { width: 4px; }
+  .file-list::-webkit-scrollbar-track { background: transparent; }
+  .file-list::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 2px; }
+
+  .file-item {
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    margin-bottom: 2px;
+    transition: background 0.1s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .file-item:hover { background: #12121f; }
+  .file-item.active { background: #1a1a35; }
+  .file-item .fi-info { flex: 1; min-width: 0; }
+  .file-item .fi-name {
+    font-size: 12px;
+    color: #ccc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-item.active .fi-name { color: #fff; }
+  .file-item .fi-meta { font-size: 10px; color: #555; margin-top: 1px; }
+  .file-item .fi-status {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .fi-status.pending { background: #333; }
+  .fi-status.edited { background: #f59e0b; }
+  .fi-status.exported { background: #22c55e; }
+
+  .file-item .fi-remove {
+    opacity: 0;
+    border: none;
+    background: none;
+    color: #666;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 0 2px;
+    flex-shrink: 0;
+    transition: opacity 0.1s;
+  }
+  .file-item:hover .fi-remove { opacity: 1; }
+  .file-item .fi-remove:hover { color: #f87171; }
+
+  .side-drop {
+    margin: 6px;
+    border: 1px dashed #2a2a4a;
+    border-radius: 6px;
+    padding: 16px 8px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .side-drop:hover, .side-drop.drag-over { border-color: #6366f1; background: #0f0f1a; }
+  .side-drop p { font-size: 11px; color: #666; }
+  .side-drop input[type="file"] { display: none; }
+
+  /* ---- Main Editor ---- */
+  .main-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .editor-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #333;
+    font-size: 14px;
+  }
+
+  .editor {
+    display: none;
+    flex-direction: column;
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+  }
+  .editor.active { display: flex; }
+
+  /* Toolbar */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+    background: #0d0d16;
+    border: 1px solid #1a1a2e;
+    border-radius: 8px;
+    padding: 8px 12px;
+    flex-shrink: 0;
+  }
+  .toolbar-divider {
+    width: 1px; height: 22px; background: #2a2a4a; margin: 0 2px;
+  }
+
+  .btn {
+    padding: 6px 12px;
+    border: none;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .btn-primary { background: #6366f1; color: #fff; }
+  .btn-primary:hover { background: #5558e6; }
+  .btn-secondary { background: #1a1a2e; color: #ccc; border: 1px solid #2a2a4a; }
+  .btn-secondary:hover { background: #222240; }
+  .btn-success { background: #14532d; color: #4ade80; border: 1px solid #166534; }
+  .btn-success:hover { background: #166534; }
+  .btn-danger { background: #2a1015; color: #f87171; border: 1px solid #3a1520; }
+  .btn-danger:hover { background: #3a1520; }
+  .btn:disabled { opacity: 0.35; cursor: default; pointer-events: none; }
+
+  .toolbar label { font-size: 11px; color: #888; }
+  .slider-group { display: flex; align-items: center; gap: 5px; }
+  .slider-val {
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 10px; color: #aaa; min-width: 42px; text-align: right;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 90px; height: 4px;
+    background: #2a2a4a; border-radius: 2px; outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #6366f1; cursor: pointer;
+  }
+
+  .snap-toggle { display: flex; align-items: center; gap: 4px; }
+  .snap-toggle input[type="checkbox"] { accent-color: #6366f1; }
+  .snap-toggle label { font-size: 11px; color: #888; }
+
+  /* Waveform */
+  .waveform-section {
+    background: #0d0d16;
+    border: 1px solid #1a1a2e;
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+  }
+  .section-label {
+    font-size: 10px; color: #444;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    margin-bottom: 6px;
+  }
+  .canvas-wrap {
+    position: relative;
+    overflow-x: auto; overflow-y: hidden;
+    border-radius: 4px; background: #08080e;
+  }
+  .canvas-wrap canvas { display: block; }
+
+  .hover-time {
+    position: absolute; top: 4px;
+    background: rgba(0,0,0,0.85); color: #ccc;
+    font-size: 10px; font-family: 'SF Mono', 'Fira Code', monospace;
+    padding: 2px 5px; border-radius: 3px;
+    pointer-events: none; display: none; z-index: 5;
+  }
+
+  /* Overlap */
+  .overlap-section {
+    background: #0d0d16;
+    border: 1px solid #1a1a2e;
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+  }
+  .overlap-legend { display: flex; gap: 14px; margin-top: 5px; }
+  .overlap-legend span { font-size: 10px; display: flex; align-items: center; gap: 4px; }
+  .legend-dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+
+  /* Transport */
+  .transport {
+    display: flex; align-items: center; gap: 6px;
+    flex-wrap: wrap;
+    background: #0d0d16;
+    border: 1px solid #1a1a2e;
+    border-radius: 8px;
+    padding: 8px 12px;
+    flex-shrink: 0;
+  }
+  .time-display {
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 11px; color: #888; margin-left: auto;
+  }
+  .time-display b { color: #fff; font-weight: 500; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 20px; left: 50%;
+    transform: translateX(-50%) translateY(70px);
+    background: #1a1a2e; color: #fff;
+    padding: 8px 18px; border-radius: 8px;
+    font-size: 12px; border: 1px solid #2a2a4a;
+    opacity: 0; transition: all 0.3s ease; z-index: 100;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Progress bar for batch export */
+  .export-progress {
+    display: none;
+    padding: 6px 14px 10px;
+    flex-shrink: 0;
+  }
+  .export-progress.active { display: block; }
+  .export-progress .label { font-size: 11px; color: #888; margin-bottom: 4px; }
+  .progress-bar {
+    height: 4px; background: #1a1a2e; border-radius: 2px; overflow: hidden;
+  }
+  .progress-bar-fill {
+    height: 100%; background: #6366f1; border-radius: 2px;
+    transition: width 0.2s;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>DroneLooper</h1>
+  <span>Ambient/Noise Loop Editor</span>
+</div>
+
+<div class="app-layout">
+  <!-- Side Panel -->
+  <div class="side-panel">
+    <div class="side-header">
+      <span class="title">Files</span>
+      <span class="title" id="fileCount">0</span>
+    </div>
+    <div class="side-actions">
+      <button class="btn btn-secondary" id="addFilesBtn" style="flex:1">Add Files</button>
+      <button class="btn btn-success" id="exportAllBtn" disabled>Export All</button>
+    </div>
+    <div class="file-list" id="fileList"></div>
+    <div class="side-drop" id="sideDrop">
+      <p>Drop audio files here</p>
+      <input type="file" id="fileInput" accept="audio/*,.wav,.flac,.mp3,.ogg" multiple>
+    </div>
+    <div class="export-progress" id="exportProgress">
+      <div class="label" id="exportLabel">Exporting...</div>
+      <div class="progress-bar"><div class="progress-bar-fill" id="exportFill" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <!-- Main Area -->
+  <div class="main-area">
+    <div class="editor-empty" id="editorEmpty">Load audio files to begin</div>
+
+    <div class="editor" id="editor">
+      <!-- Toolbar -->
+      <div class="toolbar">
+        <button class="btn btn-secondary" id="zoomInBtn">Zoom +</button>
+        <button class="btn btn-secondary" id="zoomOutBtn">Zoom -</button>
+        <button class="btn btn-secondary" id="zoomFitBtn">Fit</button>
+        <div class="toolbar-divider"></div>
+        <div class="slider-group">
+          <label>Crossfade</label>
+          <input type="range" id="crossfadeSlider" min="10" max="5000" step="10" value="500">
+          <span class="slider-val" id="crossfadeVal">500 ms</span>
+        </div>
+        <div class="toolbar-divider"></div>
+        <div class="snap-toggle">
+          <input type="checkbox" id="snapZero" checked>
+          <label for="snapZero">Snap zero-X</label>
+        </div>
+        <div style="flex:1"></div>
+        <button class="btn btn-success" id="exportOneBtn">Export This</button>
+      </div>
+
+      <!-- Main Waveform -->
+      <div class="waveform-section">
+        <div class="section-label" id="waveLabel">Waveform</div>
+        <div class="canvas-wrap" id="mainWrap">
+          <canvas id="mainCanvas"></canvas>
+          <div class="hover-time" id="hoverTime"></div>
+        </div>
+      </div>
+
+      <!-- Overlap Preview -->
+      <div class="overlap-section">
+        <div class="section-label">Crossfade overlap preview</div>
+        <div class="canvas-wrap" id="overlapWrap">
+          <canvas id="overlapCanvas"></canvas>
+        </div>
+        <div class="overlap-legend">
+          <span><span class="legend-dot" style="background:#4a9eff"></span> Loop start (fade in)</span>
+          <span><span class="legend-dot" style="background:#ff8844"></span> Loop end (fade out)</span>
+        </div>
+      </div>
+
+      <!-- Transport -->
+      <div class="transport">
+        <button class="btn btn-secondary" id="playSelBtn">Play Selection</button>
+        <button class="btn btn-primary" id="previewXfadeBtn">Preview Crossfade</button>
+        <button class="btn btn-secondary" id="stopBtn">Stop</button>
+        <span class="time-display" id="timeDisplay">
+          <b>0:00.000</b> — sel: 0:00.000 – 0:00.000
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function() {
+'use strict';
+
+// ============================================================
+//  State
+// ============================================================
+
+let audioCtx = null;
+
+// File queue: array of { id, fileName, fileSize, audioBuffer, selStart, selEnd, crossfadeMs, status, pxPerSec, waveformCache, waveformCachePPS }
+let files = [];
+let nextId = 1;
+let activeId = null; // currently displayed file id
+
+// Current editor state (mirrors active file)
+let audioBuffer = null;
+let selStart = 0;
+let selEnd = 0;
+let pxPerSec = 1;
+let waveformCache = null;
+let waveformCachePPS = 0;
+
+// Dragging
+let dragging = null;
+let dragOffsetSec = 0;
+
+// Playback
+let sourceNode = null;
+let isPlaying = false;
+let playStartCtxTime = 0;
+let playStartOffset = 0;
+let animFrame = null;
+let playheadSec = 0;
+
+// Canvas refs
+const mainCanvas = document.getElementById('mainCanvas');
+const mainCtx = mainCanvas.getContext('2d');
+const mainWrap = document.getElementById('mainWrap');
+const overlapCanvas = document.getElementById('overlapCanvas');
+const overlapCtx = overlapCanvas.getContext('2d');
+const hoverTimeEl = document.getElementById('hoverTime');
+
+// ============================================================
+//  Helpers
+// ============================================================
+
+function fmt(sec) {
+  if (!isFinite(sec) || isNaN(sec)) sec = 0;
+  const m = Math.floor(Math.abs(sec) / 60);
+  const s = Math.abs(sec) % 60;
+  return `${sec < 0 ? '-' : ''}${m}:${s < 10 ? '0' : ''}${s.toFixed(3)}`;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+function getCrossfadeMs() {
+  return parseInt(document.getElementById('crossfadeSlider').value);
+}
+function getCrossfadeSec() { return getCrossfadeMs() / 1000; }
+
+function getFile(id) { return files.find(f => f.id === id); }
+
+// ============================================================
+//  File Queue Management
+// ============================================================
+
+function addFiles(fileArray) {
+  const promises = Array.from(fileArray).map(f => decodeAndAdd(f));
+  Promise.all(promises).then(() => {
+    renderFileList();
+    updateExportBtn();
+    if (activeId === null && files.length > 0) switchTo(files[0].id);
+  });
+}
+
+async function decodeAndAdd(file) {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  try {
+    const arrayBuf = await file.arrayBuffer();
+    const buf = await audioCtx.decodeAudioData(arrayBuf);
+    normalizeBuffer(buf);
+    const entry = {
+      id: nextId++,
+      fileName: file.name,
+      fileSize: file.size,
+      audioBuffer: buf,
+      selStart: 0,
+      selEnd: buf.duration,
+      crossfadeMs: getCrossfadeMs(),
+      status: 'pending',   // pending | edited | exported
+      pxPerSec: 0,
+      waveformCache: null,
+      waveformCachePPS: 0,
+    };
+    files.push(entry);
+  } catch (err) {
+    console.warn('Could not decode:', file.name, err);
+    showToast('Failed to decode: ' + file.name);
+  }
+}
+
+function removeFile(id) {
+  files = files.filter(f => f.id !== id);
+  if (activeId === id) {
+    activeId = null;
+    audioBuffer = null;
+    if (files.length > 0) switchTo(files[0].id);
+    else hideEditor();
+  }
+  renderFileList();
+  updateExportBtn();
+}
+
+function normalizeBuffer(buf) {
+  let peak = 0;
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const data = buf.getChannelData(ch);
+    for (let i = 0; i < data.length; i++) {
+      const a = Math.abs(data[i]);
+      if (a > peak) peak = a;
+    }
+  }
+  if (peak === 0 || peak >= 0.9999) return;
+  const gain = 1.0 / peak;
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const data = buf.getChannelData(ch);
+    for (let i = 0; i < data.length; i++) data[i] *= gain;
+  }
+}
+
+// ============================================================
+//  Save / Restore active file state
+// ============================================================
+
+function saveActiveState() {
+  if (activeId === null) return;
+  const f = getFile(activeId);
+  if (!f) return;
+  f.selStart = selStart;
+  f.selEnd = selEnd;
+  f.crossfadeMs = getCrossfadeMs();
+  f.pxPerSec = pxPerSec;
+  f.waveformCache = waveformCache;
+  f.waveformCachePPS = waveformCachePPS;
+  // Mark as edited if loop points changed from default
+  if (f.status === 'pending' && (f.selStart > 0.01 || f.selEnd < f.audioBuffer.duration - 0.01)) {
+    f.status = 'edited';
+    renderFileList();
+  }
+}
+
+function switchTo(id) {
+  stopPlayback();
+  saveActiveState();
+
+  const f = getFile(id);
+  if (!f) return;
+
+  activeId = id;
+  audioBuffer = f.audioBuffer;
+  selStart = f.selStart;
+  selEnd = f.selEnd;
+  playheadSec = 0;
+  waveformCache = f.waveformCache;
+  waveformCachePPS = f.waveformCachePPS;
+
+  // Restore crossfade slider
+  document.getElementById('crossfadeSlider').value = f.crossfadeMs;
+  document.getElementById('crossfadeVal').textContent = f.crossfadeMs + ' ms';
+
+  showEditor();
+  renderFileList();
+  document.getElementById('waveLabel').textContent = f.fileName;
+
+  requestAnimationFrame(() => {
+    if (f.pxPerSec > 0) {
+      pxPerSec = f.pxPerSec;
+    } else {
+      fitZoom();
+    }
+    drawMain();
+    drawOverlap();
+    updateTimeDisplay();
+  });
+}
+
+// ============================================================
+//  Side Panel Rendering
+// ============================================================
+
+function renderFileList() {
+  const list = document.getElementById('fileList');
+  list.innerHTML = '';
+  files.forEach(f => {
+    const el = document.createElement('div');
+    el.className = 'file-item' + (f.id === activeId ? ' active' : '');
+    const dur = fmt(f.audioBuffer.duration);
+    const sizeTxt = f.fileSize > 1048576
+      ? (f.fileSize / 1048576).toFixed(1) + ' MB'
+      : (f.fileSize / 1024).toFixed(0) + ' KB';
+    el.innerHTML = `
+      <div class="fi-status ${f.status}"></div>
+      <div class="fi-info">
+        <div class="fi-name" title="${f.fileName}">${f.fileName}</div>
+        <div class="fi-meta">${dur} · ${sizeTxt}</div>
+      </div>
+      <button class="fi-remove" title="Remove">&times;</button>
+    `;
+    el.querySelector('.fi-info').addEventListener('click', () => switchTo(f.id));
+    el.querySelector('.fi-status').addEventListener('click', () => switchTo(f.id));
+    el.querySelector('.fi-remove').addEventListener('click', e => {
+      e.stopPropagation();
+      removeFile(f.id);
+    });
+    list.appendChild(el);
+  });
+  document.getElementById('fileCount').textContent = files.length;
+}
+
+function updateExportBtn() {
+  document.getElementById('exportAllBtn').disabled = files.length === 0;
+}
+
+function showEditor() {
+  document.getElementById('editor').classList.add('active');
+  document.getElementById('editorEmpty').style.display = 'none';
+}
+
+function hideEditor() {
+  document.getElementById('editor').classList.remove('active');
+  document.getElementById('editorEmpty').style.display = '';
+}
+
+// ============================================================
+//  File Input Handling
+// ============================================================
+
+const fileInput = document.getElementById('fileInput');
+const sideDrop = document.getElementById('sideDrop');
+
+document.getElementById('addFilesBtn').addEventListener('click', () => fileInput.click());
+sideDrop.addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', e => {
+  if (e.target.files.length) addFiles(e.target.files);
+  e.target.value = '';
+});
+
+// Drag & drop on side drop zone
+sideDrop.addEventListener('dragover', e => { e.preventDefault(); sideDrop.classList.add('drag-over'); });
+sideDrop.addEventListener('dragleave', () => sideDrop.classList.remove('drag-over'));
+sideDrop.addEventListener('drop', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  sideDrop.classList.remove('drag-over');
+  if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+});
+
+// Also support drop on main area when empty
+document.body.addEventListener('dragover', e => e.preventDefault());
+document.body.addEventListener('drop', e => {
+  e.preventDefault();
+  if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+});
+
+// ============================================================
+//  Waveform Rendering
+// ============================================================
+
+function computeWaveform() {
+  if (!audioBuffer) return;
+  if (waveformCache && Math.abs(waveformCachePPS - pxPerSec) < 0.001) return;
+
+  const totalPx = Math.ceil(audioBuffer.duration * pxPerSec);
+  const samplesPerPx = audioBuffer.sampleRate / pxPerSec;
+  const numCh = audioBuffer.numberOfChannels;
+
+  const len = audioBuffer.length;
+  const mono = new Float32Array(len);
+  for (let ch = 0; ch < numCh; ch++) {
+    const data = audioBuffer.getChannelData(ch);
+    for (let i = 0; i < len; i++) mono[i] += data[i];
+  }
+  if (numCh > 1) { const inv = 1/numCh; for (let i = 0; i < len; i++) mono[i] *= inv; }
+
+  const mins = new Float32Array(totalPx);
+  const maxs = new Float32Array(totalPx);
+  for (let px = 0; px < totalPx; px++) {
+    const s0 = Math.floor(px * samplesPerPx);
+    const s1 = Math.min(Math.floor((px+1) * samplesPerPx), len);
+    let mn = 1, mx = -1;
+    for (let i = s0; i < s1; i++) { const v = mono[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    if (s0 >= s1) { mn = 0; mx = 0; }
+    mins[px] = mn; maxs[px] = mx;
+  }
+  waveformCache = { mins, maxs, totalPx };
+  waveformCachePPS = pxPerSec;
+}
+
+function drawMain() {
+  if (!audioBuffer) return;
+  computeWaveform();
+
+  const dpr = window.devicePixelRatio || 1;
+  const wrapW = mainWrap.clientWidth;
+  const height = 180;
+  const totalPx = waveformCache.totalPx;
+  const canvasW = Math.max(totalPx, wrapW);
+
+  mainCanvas.width = canvasW * dpr;
+  mainCanvas.height = height * dpr;
+  mainCanvas.style.width = canvasW + 'px';
+  mainCanvas.style.height = height + 'px';
+  mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const cx = mainCtx;
+  const midY = height / 2;
+
+  cx.fillStyle = '#08080e';
+  cx.fillRect(0, 0, canvasW, height);
+
+  // Selection highlight
+  const sPx = selStart * pxPerSec;
+  const ePx = selEnd * pxPerSec;
+  cx.fillStyle = 'rgba(99, 102, 241, 0.08)';
+  cx.fillRect(sPx, 0, ePx - sPx, height);
+
+  // Crossfade zones
+  const xfSec = getCrossfadeSec();
+  const selDur = selEnd - selStart;
+  const effXf = Math.min(xfSec, selDur / 2);
+  if (effXf > 0) {
+    cx.fillStyle = 'rgba(74, 158, 255, 0.10)';
+    cx.fillRect(sPx, 0, effXf * pxPerSec, height);
+    cx.fillStyle = 'rgba(255, 136, 68, 0.10)';
+    cx.fillRect((selEnd - effXf) * pxPerSec, 0, effXf * pxPerSec, height);
+  }
+
+  // Waveform
+  const { mins, maxs } = waveformCache;
+  cx.fillStyle = '#4a5a8a';
+  for (let px = 0; px < totalPx; px++) {
+    const y0 = midY - maxs[px] * midY;
+    const y1 = midY - mins[px] * midY;
+    cx.fillRect(px, y0, 1, Math.max(1, y1 - y0));
+  }
+
+  // Center line
+  cx.strokeStyle = '#1a1a2e'; cx.lineWidth = 1;
+  cx.beginPath(); cx.moveTo(0, midY); cx.lineTo(canvasW, midY); cx.stroke();
+
+  // Markers
+  drawMarker(cx, sPx, height, '#4ade80', 'S');
+  drawMarker(cx, ePx, height, '#f87171', 'E');
+
+  // Playhead
+  if (isPlaying || playheadSec > 0) {
+    cx.strokeStyle = '#fff'; cx.lineWidth = 1.5;
+    cx.beginPath(); cx.moveTo(playheadSec * pxPerSec, 0); cx.lineTo(playheadSec * pxPerSec, height); cx.stroke();
+  }
+
+  drawTimeRuler(cx, canvasW, height);
+}
+
+function drawMarker(cx, x, h, color, label) {
+  cx.strokeStyle = color; cx.lineWidth = 2;
+  cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x, h); cx.stroke();
+  cx.fillStyle = color;
+  cx.beginPath(); cx.moveTo(x-6, 0); cx.lineTo(x+6, 0); cx.lineTo(x, 10); cx.closePath(); cx.fill();
+  cx.fillStyle = '#000'; cx.font = 'bold 8px sans-serif'; cx.textAlign = 'center'; cx.fillText(label, x, 8);
+}
+
+function drawTimeRuler(cx, width, height) {
+  if (!audioBuffer) return;
+  const secPerPx = 1 / pxPerSec;
+  const desired = 80 * secPerPx;
+  const intervals = [0.01,0.02,0.05,0.1,0.2,0.5,1,2,5,10,20,30,60,120,300];
+  let interval = intervals[intervals.length-1];
+  for (const ni of intervals) { if (ni >= desired) { interval = ni; break; } }
+  cx.fillStyle = '#333'; cx.font = '8px sans-serif'; cx.textAlign = 'center';
+  for (let t = 0; t <= audioBuffer.duration; t += interval) {
+    const px = t * pxPerSec;
+    cx.strokeStyle = '#1a1a2e'; cx.lineWidth = 1;
+    cx.beginPath(); cx.moveTo(px, height-12); cx.lineTo(px, height); cx.stroke();
+    cx.fillText(fmt(t), px, height-2);
+  }
+}
+
+// ============================================================
+//  Overlap Preview
+// ============================================================
+
+function drawOverlap() {
+  if (!audioBuffer) return;
+  const xfSec = getCrossfadeSec();
+  const selDur = selEnd - selStart;
+  const effXf = Math.min(xfSec, selDur / 2);
+
+  const dpr = window.devicePixelRatio || 1;
+  const wrapW = document.getElementById('overlapWrap').clientWidth;
+  const height = 100;
+
+  overlapCanvas.width = wrapW * dpr;
+  overlapCanvas.height = height * dpr;
+  overlapCanvas.style.width = wrapW + 'px';
+  overlapCanvas.style.height = height + 'px';
+  overlapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const cx = overlapCtx;
+  cx.fillStyle = '#08080e';
+  cx.fillRect(0, 0, wrapW, height);
+
+  if (effXf <= 0) {
+    cx.fillStyle = '#333'; cx.font = '11px sans-serif'; cx.textAlign = 'center';
+    cx.fillText('Set crossfade duration to see overlap', wrapW/2, height/2);
+    return;
+  }
+
+  const midY = height / 2;
+  const sr = audioBuffer.sampleRate;
+  const numCh = audioBuffer.numberOfChannels;
+  const headStart = Math.floor(selStart * sr);
+  const xfSamples = Math.floor(effXf * sr);
+  const tailStart = Math.floor((selEnd - effXf) * sr);
+
+  const head = new Float32Array(xfSamples);
+  const tail = new Float32Array(xfSamples);
+  for (let ch = 0; ch < numCh; ch++) {
+    const d = audioBuffer.getChannelData(ch);
+    const inv = 1/numCh;
+    for (let i = 0; i < xfSamples; i++) {
+      const hi = headStart + i; const ti = tailStart + i;
+      if (hi < d.length) head[i] += d[hi] * inv;
+      if (ti < d.length) tail[i] += d[ti] * inv;
+    }
+  }
+
+  const spp = xfSamples / wrapW;
+  function drawWave(samples, color, alpha) {
+    cx.fillStyle = color; cx.globalAlpha = alpha;
+    for (let px = 0; px < wrapW; px++) {
+      const s0 = Math.floor(px * spp); const s1 = Math.min(Math.floor((px+1)*spp), xfSamples);
+      let mn = 1, mx = -1;
+      for (let i = s0; i < s1; i++) { const v = samples[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+      if (s0 >= s1) { mn = 0; mx = 0; }
+      cx.fillRect(px, midY - mx*midY*0.9, 1, Math.max(1, (mx-mn)*midY*0.9));
+    }
+    cx.globalAlpha = 1;
+  }
+  drawWave(tail, '#ff8844', 0.6);
+  drawWave(head, '#4a9eff', 0.6);
+
+  cx.strokeStyle = '#1a1a2e'; cx.lineWidth = 1;
+  cx.beginPath(); cx.moveTo(0, midY); cx.lineTo(wrapW, midY); cx.stroke();
+
+  // Crossfade curves
+  cx.globalAlpha = 0.5;
+  cx.strokeStyle = '#4a9eff'; cx.lineWidth = 1.5; cx.beginPath();
+  for (let px = 0; px < wrapW; px++) {
+    const t = px/wrapW; const y = height - 6 - Math.sin(t*Math.PI/2) * (height-16);
+    px === 0 ? cx.moveTo(px,y) : cx.lineTo(px,y);
+  }
+  cx.stroke();
+  cx.strokeStyle = '#ff8844'; cx.beginPath();
+  for (let px = 0; px < wrapW; px++) {
+    const t = px/wrapW; const y = height - 6 - Math.cos(t*Math.PI/2) * (height-16);
+    px === 0 ? cx.moveTo(px,y) : cx.lineTo(px,y);
+  }
+  cx.stroke();
+  cx.globalAlpha = 1;
+}
+
+// ============================================================
+//  Zero-Crossing Snap
+// ============================================================
+
+function snapZero(timeSec) {
+  if (!audioBuffer) return timeSec;
+  const d = audioBuffer.getChannelData(0);
+  const sr = audioBuffer.sampleRate;
+  const idx = Math.floor(timeSec * sr);
+  const range = Math.min(1000, Math.floor(sr * 0.01));
+  let best = idx, bestD = range + 1;
+  for (let i = Math.max(1, idx-range); i < Math.min(d.length, idx+range); i++) {
+    if ((d[i-1] >= 0 && d[i] < 0) || (d[i-1] < 0 && d[i] >= 0)) {
+      const dist = Math.abs(i - idx);
+      if (dist < bestD) { bestD = dist; best = i; }
+    }
+  }
+  return best / sr;
+}
+
+function maybeSnap(t) {
+  return document.getElementById('snapZero').checked ? snapZero(t) : t;
+}
+
+// ============================================================
+//  Zoom
+// ============================================================
+
+function fitZoom() {
+  if (!audioBuffer) return;
+  pxPerSec = mainWrap.clientWidth / audioBuffer.duration;
+  waveformCache = null;
+}
+
+document.getElementById('zoomInBtn').addEventListener('click', () => {
+  if (!audioBuffer) return;
+  const w = mainWrap.clientWidth;
+  const center = (mainWrap.scrollLeft + w/2) / pxPerSec;
+  pxPerSec *= 2; waveformCache = null; drawMain();
+  mainWrap.scrollLeft = center * pxPerSec - w/2;
+});
+document.getElementById('zoomOutBtn').addEventListener('click', () => {
+  if (!audioBuffer) return;
+  const w = mainWrap.clientWidth;
+  const minPPS = w / audioBuffer.duration;
+  const center = (mainWrap.scrollLeft + w/2) / pxPerSec;
+  pxPerSec = Math.max(minPPS, pxPerSec / 2); waveformCache = null; drawMain();
+  mainWrap.scrollLeft = center * pxPerSec - w/2;
+});
+document.getElementById('zoomFitBtn').addEventListener('click', () => {
+  fitZoom(); waveformCache = null; drawMain(); drawOverlap();
+});
+
+mainWrap.addEventListener('wheel', e => {
+  if (!audioBuffer) return;
+  e.preventDefault();
+  const w = mainWrap.clientWidth;
+  const minPPS = w / audioBuffer.duration;
+  const rect = mainWrap.getBoundingClientRect();
+  const mouseX = e.clientX - rect.left + mainWrap.scrollLeft;
+  const mouseSec = mouseX / pxPerSec;
+  pxPerSec = Math.max(minPPS, pxPerSec * (e.deltaY > 0 ? 0.85 : 1.18));
+  waveformCache = null; drawMain();
+  mainWrap.scrollLeft = mouseSec * pxPerSec - (e.clientX - rect.left);
+}, { passive: false });
+
+// ============================================================
+//  Canvas Interaction
+// ============================================================
+
+function getCanvasX(e) {
+  const rect = mainCanvas.getBoundingClientRect();
+  return (e.clientX - rect.left) * (mainCanvas.clientWidth / rect.width);
+}
+
+mainCanvas.addEventListener('mousedown', e => {
+  if (!audioBuffer) return;
+  const x = getCanvasX(e);
+  const sec = x / pxPerSec;
+  const sPx = selStart * pxPerSec;
+  const ePx = selEnd * pxPerSec;
+  const hit = 8;
+  if (Math.abs(x - sPx) < hit) dragging = 'start';
+  else if (Math.abs(x - ePx) < hit) dragging = 'end';
+  else if (x > sPx + hit && x < ePx - hit) { dragging = 'region'; dragOffsetSec = sec - selStart; }
+  else { playheadSec = clamp(sec, 0, audioBuffer.duration); drawMain(); updateTimeDisplay(); }
+});
+
+mainCanvas.addEventListener('mousemove', e => {
+  if (!audioBuffer) return;
+  const x = getCanvasX(e);
+  const sec = x / pxPerSec;
+  const sPx = selStart * pxPerSec;
+  const ePx = selEnd * pxPerSec;
+  const hit = 8;
+
+  if (Math.abs(x-sPx)<hit || Math.abs(x-ePx)<hit) mainCanvas.style.cursor = 'col-resize';
+  else if (x > sPx+hit && x < ePx-hit) mainCanvas.style.cursor = dragging === 'region' ? 'grabbing' : 'grab';
+  else mainCanvas.style.cursor = 'crosshair';
+
+  if (sec >= 0 && sec <= audioBuffer.duration) {
+    hoverTimeEl.style.display = 'block';
+    hoverTimeEl.textContent = fmt(sec);
+    hoverTimeEl.style.left = (e.clientX - mainWrap.getBoundingClientRect().left + 8) + 'px';
+  }
+
+  if (!dragging) return;
+  if (dragging === 'start') { selStart = maybeSnap(clamp(sec, 0, selEnd - 0.01)); }
+  else if (dragging === 'end') { selEnd = maybeSnap(clamp(sec, selStart + 0.01, audioBuffer.duration)); }
+  else if (dragging === 'region') {
+    const dur = selEnd - selStart;
+    const ns = clamp(sec - dragOffsetSec, 0, audioBuffer.duration - dur);
+    selStart = ns; selEnd = ns + dur;
+  }
+  markEdited();
+  drawMain(); drawOverlap(); updateTimeDisplay();
+});
+
+mainCanvas.addEventListener('mouseup', () => {
+  if (dragging === 'start') selStart = maybeSnap(selStart);
+  if (dragging === 'end') selEnd = maybeSnap(selEnd);
+  dragging = null;
+  saveActiveState();
+  drawMain(); drawOverlap();
+});
+
+mainCanvas.addEventListener('mouseleave', () => {
+  hoverTimeEl.style.display = 'none';
+  if (dragging) { dragging = null; saveActiveState(); drawMain(); }
+});
+
+function markEdited() {
+  if (activeId === null) return;
+  const f = getFile(activeId);
+  if (f && f.status === 'pending') { f.status = 'edited'; renderFileList(); }
+}
+
+// ============================================================
+//  Crossfade slider
+// ============================================================
+
+document.getElementById('crossfadeSlider').addEventListener('input', e => {
+  document.getElementById('crossfadeVal').textContent = e.target.value + ' ms';
+  drawMain(); drawOverlap();
+  saveActiveState();
+});
+
+// ============================================================
+//  Playback
+// ============================================================
+
+function stopPlayback() {
+  isPlaying = false;
+  if (sourceNode) { try { sourceNode.onended = null; sourceNode.stop(); } catch(e) {} sourceNode = null; }
+  if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+}
+
+function playBuf(buffer, offset, duration) {
+  stopPlayback();
+  if (!audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  sourceNode = audioCtx.createBufferSource();
+  sourceNode.buffer = buffer;
+  sourceNode.connect(audioCtx.destination);
+  playStartCtxTime = audioCtx.currentTime;
+  playStartOffset = offset || 0;
+  sourceNode.start(0, offset, duration);
+  isPlaying = true;
+  sourceNode.onended = () => { isPlaying = false; if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; } drawMain(); };
+  animPlayhead();
+}
+
+function animPlayhead() {
+  if (!isPlaying) return;
+  playheadSec = playStartOffset + (audioCtx.currentTime - playStartCtxTime);
+  drawMain(); updateTimeDisplay();
+  animFrame = requestAnimationFrame(animPlayhead);
+}
+
+document.getElementById('playSelBtn').addEventListener('click', () => {
+  if (!audioBuffer) return;
+  playBuf(audioBuffer, selStart, selEnd - selStart);
+});
+
+document.getElementById('previewXfadeBtn').addEventListener('click', () => {
+  if (!audioBuffer) return;
+  const xfSec = getCrossfadeSec();
+  const selDur = selEnd - selStart;
+  const effXf = Math.min(xfSec, selDur / 2);
+  if (effXf <= 0) { showToast('Set a crossfade duration first'); return; }
+
+  const sr = audioBuffer.sampleRate;
+  const numCh = audioBuffer.numberOfChannels;
+  const xfSamp = Math.floor(effXf * sr);
+  const ctxSec = Math.min(1.0, (selDur - effXf) / 2);
+  const ctxSamp = Math.floor(ctxSec * sr);
+  const total = ctxSamp + xfSamp + ctxSamp;
+  const pb = audioCtx.createBuffer(numCh, total, sr);
+  const headStart = Math.floor(selStart * sr);
+  const tailEnd = Math.floor(selEnd * sr);
+  const tailXfStart = tailEnd - xfSamp;
+
+  for (let ch = 0; ch < numCh; ch++) {
+    const src = audioBuffer.getChannelData(ch);
+    const dst = pb.getChannelData(ch);
+    for (let i = 0; i < ctxSamp; i++) { const si = tailXfStart - ctxSamp + i; dst[i] = (si >= 0 && si < src.length) ? src[si] : 0; }
+    for (let i = 0; i < xfSamp; i++) {
+      const t = i / xfSamp;
+      dst[ctxSamp + i] = ((tailXfStart+i < src.length) ? src[tailXfStart+i] : 0) * Math.cos(t*Math.PI/2)
+                        + ((headStart+i < src.length) ? src[headStart+i] : 0) * Math.sin(t*Math.PI/2);
+    }
+    for (let i = 0; i < ctxSamp; i++) { const si = headStart + xfSamp + i; dst[ctxSamp+xfSamp+i] = (si < src.length) ? src[si] : 0; }
+  }
+  playBuf(pb, 0, pb.duration);
+  showToast('Playing crossfade preview');
+});
+
+document.getElementById('stopBtn').addEventListener('click', stopPlayback);
+
+function updateTimeDisplay() {
+  document.getElementById('timeDisplay').innerHTML =
+    `<b>${fmt(playheadSec)}</b> — sel: ${fmt(selStart)} – ${fmt(selEnd)} (${fmt(selEnd - selStart)})`;
+}
+
+// ============================================================
+//  Crossfade Processing
+// ============================================================
+
+function createCrossfadedLoop(buffer, startSec, endSec, crossfadeSec) {
+  const sr = buffer.sampleRate;
+  const numCh = buffer.numberOfChannels;
+  const s0 = Math.floor(startSec * sr);
+  const s1 = Math.min(Math.floor(endSec * sr), buffer.length);
+  const selLen = s1 - s0;
+  const xfSamp = Math.min(Math.floor(crossfadeSec * sr), Math.floor(selLen / 2));
+
+  if (xfSamp <= 0) {
+    const out = audioCtx.createBuffer(numCh, selLen, sr);
+    for (let ch = 0; ch < numCh; ch++) { const src = buffer.getChannelData(ch); const dst = out.getChannelData(ch); for (let i = 0; i < selLen; i++) dst[i] = src[s0+i]; }
+    return out;
+  }
+
+  const outLen = selLen - xfSamp;
+  const out = audioCtx.createBuffer(numCh, outLen, sr);
+  for (let ch = 0; ch < numCh; ch++) {
+    const src = buffer.getChannelData(ch);
+    const dst = out.getChannelData(ch);
+    for (let i = 0; i < outLen; i++) dst[i] = src[s0+i];
+    for (let i = 0; i < xfSamp; i++) {
+      const t = i / xfSamp;
+      dst[i] = src[s0+i] * Math.sin(t*Math.PI/2) + src[s0+outLen+i] * Math.cos(t*Math.PI/2);
+    }
+  }
+  return out;
+}
+
+// ============================================================
+//  Export
+// ============================================================
+
+async function exportOne(f) {
+  const xfSec = f.crossfadeMs / 1000;
+  const loopBuf = createCrossfadedLoop(f.audioBuffer, f.selStart, f.selEnd, xfSec);
+
+  if (typeof Flac !== 'undefined' && Flac.isReady && Flac.isReady()) {
+    try {
+      const blob = await encodeFLAC(loopBuf);
+      downloadBlob(blob, exportName(f.fileName, '.flac'));
+      f.status = 'exported';
+      return;
+    } catch(e) { console.warn('FLAC failed for', f.fileName, e); }
+  }
+
+  const blob = encodeWAV(loopBuf);
+  downloadBlob(blob, exportName(f.fileName, '.wav'));
+  f.status = 'exported';
+}
+
+document.getElementById('exportOneBtn').addEventListener('click', async () => {
+  if (activeId === null) return;
+  saveActiveState();
+  const f = getFile(activeId);
+  if (!f) return;
+  showToast('Exporting ' + f.fileName + '...');
+  await exportOne(f);
+  renderFileList();
+  showToast('Exported ' + f.fileName);
+});
+
+document.getElementById('exportAllBtn').addEventListener('click', async () => {
+  if (files.length === 0) return;
+  saveActiveState();
+
+  const prog = document.getElementById('exportProgress');
+  const fill = document.getElementById('exportFill');
+  const label = document.getElementById('exportLabel');
+  prog.classList.add('active');
+
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    label.textContent = `Exporting ${i+1}/${files.length}: ${f.fileName}`;
+    fill.style.width = ((i / files.length) * 100) + '%';
+    await exportOne(f);
+    renderFileList();
+    // Small delay so browser can breathe + download triggers don't collide
+    await new Promise(r => setTimeout(r, 300));
+  }
+
+  fill.style.width = '100%';
+  label.textContent = `Done — ${files.length} files exported`;
+  setTimeout(() => prog.classList.remove('active'), 3000);
+  showToast(`Exported ${files.length} files`);
+});
+
+async function encodeFLAC(buffer) {
+  return new Promise((resolve, reject) => {
+    try {
+      const sr = buffer.sampleRate;
+      const ch = buffer.numberOfChannels;
+      const total = buffer.length;
+      const enc = Flac.create_libflac_encoder(sr, ch, 16, 5, total, false);
+      if (enc === 0) { reject(new Error('encoder create failed')); return; }
+      const chunks = [];
+      const init = Flac.init_encoder_stream(enc, (data) => chunks.push(new Uint8Array(data)));
+      if (init !== 0) { Flac.FLAC__stream_encoder_delete(enc); reject(new Error('encoder init failed')); return; }
+      const bs = 4096;
+      for (let off = 0; off < total; off += bs) {
+        const count = Math.min(bs, total - off);
+        const block = new Int32Array(count * ch);
+        for (let c = 0; c < ch; c++) {
+          const cd = buffer.getChannelData(c);
+          for (let i = 0; i < count; i++) block[i*ch+c] = Math.round(clamp(cd[off+i],-1,1) * 32767);
+        }
+        if (!Flac.FLAC__stream_encoder_process_interleaved(enc, block, count)) {
+          Flac.FLAC__stream_encoder_delete(enc); reject(new Error('encode error')); return;
+        }
+      }
+      Flac.FLAC__stream_encoder_finish(enc);
+      Flac.FLAC__stream_encoder_delete(enc);
+      resolve(new Blob(chunks, { type: 'audio/flac' }));
+    } catch(e) { reject(e); }
+  });
+}
+
+function encodeWAV(buffer) {
+  const sr = buffer.sampleRate;
+  const ch = buffer.numberOfChannels;
+  const n = buffer.length;
+  const bps = 2; const ba = ch * bps;
+  const ds = n * ba; const fs = 36 + ds;
+  const ab = new ArrayBuffer(8 + fs); const v = new DataView(ab);
+  function w(o, s) { for (let i=0;i<s.length;i++) v.setUint8(o+i, s.charCodeAt(i)); }
+  w(0,'RIFF'); v.setUint32(4,fs,true); w(8,'WAVE'); w(12,'fmt ');
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,ch,true);
+  v.setUint32(24,sr,true); v.setUint32(28,sr*ba,true); v.setUint16(32,ba,true);
+  v.setUint16(34,16,true); w(36,'data'); v.setUint32(40,ds,true);
+  let o = 44;
+  const cd = []; for (let c=0;c<ch;c++) cd.push(buffer.getChannelData(c));
+  for (let i=0;i<n;i++) for (let c=0;c<ch;c++) { v.setInt16(o, clamp(cd[c][i],-1,1)*0x7FFF, true); o+=2; }
+  return new Blob([ab], { type: 'audio/wav' });
+}
+
+function exportName(fn, ext) {
+  return (fn.replace(/\.[^.]+$/, '') || 'loop') + '_loop' + ext;
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ============================================================
+//  Keyboard
+// ============================================================
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (isPlaying) stopPlayback();
+    else if (audioBuffer) playBuf(audioBuffer, selStart, selEnd - selStart);
+  }
+  // Arrow keys to navigate files
+  if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
+    e.preventDefault();
+    if (files.length < 2) return;
+    const idx = files.findIndex(f => f.id === activeId);
+    const next = e.code === 'ArrowDown' ? Math.min(idx+1, files.length-1) : Math.max(idx-1, 0);
+    if (next !== idx) switchTo(files[next].id);
+  }
+});
+
+// ============================================================
+//  Resize
+// ============================================================
+
+window.addEventListener('resize', () => { if (audioBuffer) { drawMain(); drawOverlap(); } });
+
+// ============================================================
+//  Load libflac
+// ============================================================
+
+(function() {
+  const s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/libflacjs@5.4.0/dist/libflac.min.js';
+  s.onload = () => {
+    if (typeof Flac !== 'undefined') {
+      const check = setInterval(() => {
+        if (Flac.isReady && Flac.isReady()) { clearInterval(check); console.log('libflac ready'); }
+      }, 200);
+      setTimeout(() => clearInterval(check), 10000);
+    }
+  };
+  s.onerror = () => console.warn('libflac not loaded — will export WAV');
+  document.head.appendChild(s);
+})();
+
+})();
+</script>
+</body>
+</html>
