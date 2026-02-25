@@ -419,6 +419,8 @@ let waveformCachePPS = 0;
 // Dragging
 let dragging = null;
 let dragOffsetSec = 0;
+let newSelAnchor = 0;
+let newSelMoved = false;
 
 // Playback
 let sourceNode = null;
@@ -961,7 +963,7 @@ mainCanvas.addEventListener('mousedown', e => {
   if (Math.abs(x - sPx) < hit) dragging = 'start';
   else if (Math.abs(x - ePx) < hit) dragging = 'end';
   else if (x > sPx + hit && x < ePx - hit) { dragging = 'region'; dragOffsetSec = sec - selStart; }
-  else { playheadSec = clamp(sec, 0, audioBuffer.duration); drawMain(); updateTimeDisplay(); }
+  else { dragging = 'newSel'; newSelAnchor = sec; newSelMoved = false; }
 });
 
 mainCanvas.addEventListener('mousemove', e => {
@@ -989,6 +991,13 @@ mainCanvas.addEventListener('mousemove', e => {
     const dur = selEnd - selStart;
     const ns = clamp(sec - dragOffsetSec, 0, audioBuffer.duration - dur);
     selStart = ns; selEnd = ns + dur;
+  } else if (dragging === 'newSel') {
+    newSelMoved = true;
+    const a = clamp(newSelAnchor, 0, audioBuffer.duration);
+    const b = clamp(sec, 0, audioBuffer.duration);
+    selStart = maybeSnap(Math.min(a, b));
+    selEnd = maybeSnap(Math.max(a, b));
+    if (selEnd - selStart < 0.01) selEnd = clamp(selStart + 0.01, 0, audioBuffer.duration);
   }
   markEdited();
   drawMain(); drawOverlap(); updateTimeDisplay();
@@ -997,14 +1006,20 @@ mainCanvas.addEventListener('mousemove', e => {
 mainCanvas.addEventListener('mouseup', () => {
   if (dragging === 'start') selStart = maybeSnap(selStart);
   if (dragging === 'end') selEnd = maybeSnap(selEnd);
+  if (dragging === 'newSel' && !newSelMoved) {
+    // Plain click (no drag): set playhead
+    playheadSec = clamp(newSelAnchor, 0, audioBuffer.duration);
+    drawMain(); updateTimeDisplay();
+  }
   dragging = null;
+  newSelMoved = false;
   saveActiveState();
   drawMain(); drawOverlap();
 });
 
 mainCanvas.addEventListener('mouseleave', () => {
   hoverTimeEl.style.display = 'none';
-  if (dragging) { dragging = null; saveActiveState(); drawMain(); }
+  if (dragging) { dragging = null; newSelMoved = false; saveActiveState(); drawMain(); }
 });
 
 function markEdited() {
@@ -1248,7 +1263,7 @@ function downloadBlob(blob, name) {
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // ============================================================
